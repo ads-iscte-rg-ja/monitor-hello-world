@@ -10,13 +10,14 @@ import (
 	"os"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"time"
 
 	monitor "github.com/ads-iscte-rg-ja/monitor-go-sdk"
 )
 
 func main() {
-	scenario := flag.String("scenario", "logs", "logs or panic (delivery belongs to monitor-remote)")
+	scenario := flag.String("scenario", "logs", "logs, panic, crash or kill (delivery belongs to monitor-remote)")
 	path := flag.String("db", env("MONITOR_DB_PATH", "./monitor.db"), "SQLite file already initialized by monitor-remote")
 	count := flag.Int("count", 1, "copies of each log level (1-1000)")
 	flag.Parse()
@@ -36,38 +37,69 @@ func env(name, fallback string) string {
 	return fallback
 }
 
+const (
+	appName     = "hello-world"
+	environment = "testing"
+)
+
 func run(ctx context.Context, scenario, path string, count int) error {
 	if count < 1 || count > 1000 {
 		return fmt.Errorf("count must be between 1 and 1000")
 	}
-	db, err := monitor.ConnectDB(path)
+	// From Open to Close, remote also reports this process's death if it cannot
+	// (ADR-0024).
+	client, err := monitor.Open(ctx, monitor.Config{BufferPath: path, App: appName, Environment: environment})
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	if err := record(ctx, client, scenario, count); err != nil {
+		_ = client.Close(ctx)
+		return err
+	}
+	return client.Close(ctx)
+}
+
+func record(ctx context.Context, client *monitor.Client, scenario string, count int) error {
 	switch scenario {
 	case "logs":
-		for i := 0; i < count; i++ {
-			for _, level := range monitor.Levels {
-				details := monitor.ErrorDetails{Metadata: json.RawMessage(`{"simulated":true}`)}
-				if level == monitor.LevelCritical || level == monitor.LevelPanic {
-					stack := string(debug.Stack())
-					details.StackTrace = &stack
-				}
-				if _, err := monitor.LogError(ctx, db, "hello-world", "testing", level, "Simulated "+strings.ToLower(level), details); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return recordLevels(ctx, client, count)
 	case "panic":
 		return capturePanic(func(message, stack string) error {
-			_, err := monitor.LogError(ctx, db, "hello-world", "testing", monitor.LevelPanic, message, monitor.ErrorDetails{StackTrace: &stack})
-			return err
+			return client.Log(ctx, monitor.LevelPanic, message, monitor.ErrorDetails{StackTrace: &stack})
 		})
+	case "crash", "kill":
+		return die(scenario)
 	default:
-		return fmt.Errorf("unknown scenario %q; supported: logs, panic", scenario)
+		return fmt.Errorf("unknown scenario %q; supported: logs, panic, crash, kill", scenario)
 	}
+}
+
+func recordLevels(ctx context.Context, client *monitor.Client, count int) error {
+	for i := 0; i < count; i++ {
+		for _, level := range monitor.Levels {
+			details := monitor.ErrorDetails{Metadata: json.RawMessage(`{"simulated":true}`)}
+			if level == monitor.LevelCritical || level == monitor.LevelPanic {
+				stack := string(debug.Stack())
+				details.StackTrace = &stack
+			}
+			if err := client.Log(ctx, level, "Simulated "+strings.ToLower(level), details); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// die ends the process without calling the SDK. "crash": nobody recovers the
+// panic, so remote reports it from the runtime's crash output. "kill": SIGKILL
+// cannot be handled, so remote reports the instance as lost.
+func die(scenario string) error {
+	if scenario == "crash" {
+		go func() { panic("intentional tester crash (not recovered)") }()
+	} else if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		return err
+	}
+	select {}
 }
 
 func capturePanic(record func(message, stack string) error) (err error) {
