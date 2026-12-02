@@ -16,25 +16,35 @@ import (
 	monitor "github.com/ads-iscte-rg-ja/monitor-go-sdk"
 )
 
-func main() {
-	scenario := flag.String("scenario", "logs", "logs, panic, crash or kill (delivery belongs to monitor-remote)")
-	socket := flag.String("socket", env("MONITOR_AGENT_SOCKET", "../monitor-remote/monitor-agent.sock"), "the agent API socket of monitor-remote (its AGENT_SOCKET)")
-	count := flag.Int("count", 1, "copies of each log level (1-1000)")
-	flag.Parse()
+func main() { os.Exit(cli(os.Args[1:], os.Getenv)) }
+
+const defaultSocket = "../monitor-remote/monitor-agent.sock"
+
+// cli parses the flags, runs the scenario and returns the exit code: 0 on
+// success, 1 if the scenario failed, 2 for invalid flags.
+func cli(args []string, getenv func(string) string) int {
+	flags := flag.NewFlagSet("monitor-hello-world", flag.ContinueOnError)
+	scenario := flags.String("scenario", "logs", "logs, panic, crash or kill (delivery belongs to monitor-remote)")
+	socket := flags.String("socket", fallback(getenv("MONITOR_AGENT_SOCKET"), defaultSocket), "the agent API socket of monitor-remote (its AGENT_SOCKET)")
+	count := flags.Int("count", 1, "copies of each log level (1-1000)")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := run(ctx, *scenario, *socket, *count); err != nil {
 		slog.Error("scenario failed", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	slog.Info("records handed to monitor-remote, which owns delivery", "scenario", *scenario)
+	return 0
 }
 
-func env(name, fallback string) string {
-	if value := os.Getenv(name); value != "" {
+func fallback(value, otherwise string) string {
+	if value != "" {
 		return value
 	}
-	return fallback
+	return otherwise
 }
 
 const (
@@ -91,16 +101,28 @@ func recordLevels(ctx context.Context, client *monitor.Client, count int) error 
 	return nil
 }
 
-// die ends the process without calling the SDK. "crash": nobody recovers the
-// panic, so remote reports it from the runtime's crash output. "kill": SIGKILL
-// cannot be handled, so remote reports the instance as lost.
+// The ways the death scenarios end the process. Tests replace them, since the
+// real ones would end the test; the subprocess tests run the real ones.
+var (
+	// crash panics where nobody recovers: remote reports it from the runtime's
+	// crash output.
+	crash = func() { go func() { panic("intentional tester crash (not recovered)") }() }
+	// kill sends SIGKILL, which cannot be handled: remote reports the instance
+	// as lost.
+	kill = func() error { return syscall.Kill(os.Getpid(), syscall.SIGKILL) }
+	// hang waits for the end of the process.
+	hang = func() { select {} }
+)
+
+// die ends the process without calling the SDK, so it never reaches Close.
 func die(scenario string) error {
 	if scenario == "crash" {
-		go func() { panic("intentional tester crash (not recovered)") }()
-	} else if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		crash()
+	} else if err := kill(); err != nil {
 		return err
 	}
-	select {}
+	hang()
+	return fmt.Errorf("%s: the process is still alive", scenario)
 }
 
 func capturePanic(record func(message, stack string) error) (err error) {
