@@ -2,18 +2,14 @@ package main
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
-func TestMissingBufferIsNotCreated(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "unprepared.db")
-	if err := run(context.Background(), "logs", path, 1); err == nil {
-		t.Fatal("expected initialization error")
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatal("application must not initialize a buffer")
+func TestRunRefusesAnInvalidCount(t *testing.T) {
+	for _, count := range []int{0, 1001} {
+		if err := run(context.Background(), "logs", "/nonexistent/agent.sock", count); err == nil {
+			t.Fatalf("count %d accepted", count)
+		}
 	}
 }
 

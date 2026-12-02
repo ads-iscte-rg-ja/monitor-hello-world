@@ -17,10 +17,8 @@ jobs:
   go:
     uses: ads-iscte-rg-ja/monitor-platform/.github/workflows/go-ci.yml@v1
     with:
-      # O SDK vem da versão publicada no go.mod (v0.1.0 em diante), não de um repositório irmão.
-      # monitor-remote: os testes do SDK usam ../monitor-remote/database/schema.sql, o esquema
-      # do buffer que pertence ao remote (contrato entre os dois).
-      sibling-repos: ads-iscte-rg-ja/monitor-remote
+      # O SDK vem da versão publicada no go.mod, e os testes usam um agente falso que segue o
+      # contrato do monitor-api (ADR-0026): não há repositórios irmãos.
       # false durante a medição de baseline (iteração 0); true depois.
       lint-blocking: false
     secrets: inherit

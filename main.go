@@ -1,4 +1,4 @@
-// monitor-hello-world exercises the thin SDK against a remote-prepared buffer.
+// monitor-hello-world exercises the SDK against the agent (monitor-remote) of its host.
 package main
 
 import (
@@ -18,16 +18,16 @@ import (
 
 func main() {
 	scenario := flag.String("scenario", "logs", "logs, panic, crash or kill (delivery belongs to monitor-remote)")
-	path := flag.String("db", env("MONITOR_DB_PATH", "./monitor.db"), "SQLite file already initialized by monitor-remote")
+	socket := flag.String("socket", env("MONITOR_AGENT_SOCKET", "../monitor-remote/monitor-agent.sock"), "the agent API socket of monitor-remote (its AGENT_SOCKET)")
 	count := flag.Int("count", 1, "copies of each log level (1-1000)")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := run(ctx, *scenario, *path, *count); err != nil {
+	if err := run(ctx, *scenario, *socket, *count); err != nil {
 		slog.Error("scenario failed", "error", err)
 		os.Exit(1)
 	}
-	slog.Info("records queued locally; monitor-remote owns delivery", "scenario", *scenario)
+	slog.Info("records handed to monitor-remote, which owns delivery", "scenario", *scenario)
 }
 
 func env(name, fallback string) string {
@@ -42,13 +42,14 @@ const (
 	environment = "testing"
 )
 
-func run(ctx context.Context, scenario, path string, count int) error {
+func run(ctx context.Context, scenario, socket string, count int) error {
 	if count < 1 || count > 1000 {
 		return fmt.Errorf("count must be between 1 and 1000")
 	}
 	// From Open to Close, remote also reports this process's death if it cannot
 	// (ADR-0024).
-	client, err := monitor.Open(ctx, monitor.Config{BufferPath: path, App: appName, Environment: environment})
+	client, err := monitor.Open(ctx, monitor.Config{AgentSocket: socket, App: appName, Environment: environment,
+		OnError: func(err error) { slog.Warn("monitor", "error", err) }})
 	if err != nil {
 		return err
 	}
