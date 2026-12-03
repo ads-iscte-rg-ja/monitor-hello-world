@@ -1,7 +1,7 @@
 github.com/ads-iscte-rg-ja/monitor-api v1.2.0 h1:/9SvIrTrwFbSPQfBtM2YLCl0/oFmNDhoodPzBuLQL3k=
 github.com/ads-iscte-rg-ja/monitor-api v1.2.0/go.mod h1:EOcWQVt+ZCMa6OnhwPAd6i1mSzMSHETt/ryrpZJiQ2M=
-github.com/ads-iscte-rg-ja/monitor-go-sdk v0.3.1 h1:c2R/lL1fVeggbtbY3kts4B7gRL8jD4zouYxQGl1PwEg=
-github.com/ads-iscte-rg-ja/monitor-go-sdk v0.3.1/go.mod h1:R+uhpSdg1OLI4ivhQOO6CsspXx9NKY3h9gkZPB0o0ww=
+github.com/ads-iscte-rg-ja/monitor-go-sdk v0.3.2 h1:BK9OzROVNBtIvQvAhEBdCE+f/8zwk0c+QMO8C+Ia8YQ=
+github.com/ads-iscte-rg-ja/monitor-go-sdk v0.3.2/go.mod h1:R+uhpSdg1OLI4ivhQOO6CsspXx9NKY3h9gkZPB0o0ww=
 github.com/golang/protobuf v1.5.4 h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek=
 github.com/golang/protobuf v1.5.4/go.mod h1:lnTiLA8Wa4RWRcIUkrtSVa5nRhsEGBg48fD6rSs7xps=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
