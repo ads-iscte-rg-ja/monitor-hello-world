@@ -6,7 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/ads-iscte-rg-ja/monitor-api v1.2.0
-	github.com/ads-iscte-rg-ja/monitor-go-sdk v0.3.1
+	github.com/ads-iscte-rg-ja/monitor-go-sdk v0.3.2
 	google.golang.org/grpc v1.85.0
 )
 
